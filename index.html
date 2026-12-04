@@ -8,73 +8,61 @@
 </head>
 <body class="bg-slate-100 text-slate-800 pb-24">
 
-  <!-- 상단 헤더 & 라운드 정보 -->
-  <header class="bg-emerald-800 text-white p-4 sticky top-0 z-10 shadow-md">
+  <!-- 상단 헤더 & 모드 전환 탭 -->
+  <header class="bg-emerald-800 text-white p-4 sticky top-0 z-20 shadow-md">
     <div class="flex justify-between items-center mb-3">
       <h1 class="text-lg font-bold">⛳ 필드 스코어 노트</h1>
-      <div id="totalSummary" class="text-sm bg-emerald-900 px-3 py-1 rounded-full font-semibold">
-        총 0타 (E)
+      <div class="flex bg-emerald-950/60 p-1 rounded-xl text-xs font-bold">
+        <button type="button" id="tabFieldBtn" class="px-3 py-1.5 rounded-lg bg-white text-emerald-900">필드 입력</button>
+        <button type="button" id="tabAdminBtn" class="px-3 py-1.5 rounded-lg text-emerald-100">관리자</button>
       </div>
     </div>
 
-    <div class="grid grid-cols-2 gap-2 text-slate-800">
-      <input type="date" id="roundDate" class="p-2 rounded text-sm font-medium bg-white" />
-      <div class="flex gap-1">
+    <!-- 필드 입력용 라운드 정보 -->
+    <div id="fieldHeaderBar" class="space-y-2">
+      <div class="flex justify-between items-center text-xs bg-emerald-900/80 px-3 py-1.5 rounded-lg">
+        <span>현재 라운드 요약</span>
+        <span id="totalSummary" class="font-bold text-amber-300">총 0타 (E)</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-slate-800">
+        <input type="date" id="roundDate" class="p-2 rounded text-sm font-medium bg-white" />
         <select id="courseSelect" class="p-2 rounded text-sm font-medium bg-white w-full">
           <option value="">골프장 선택...</option>
         </select>
-        <button id="openCourseModalBtn" class="bg-amber-400 text-slate-900 font-bold px-3 rounded text-sm shrink-0">+추가</button>
       </div>
     </div>
   </header>
 
-  <!-- 1~18홀 가로 스크롤 네비게이션 -->
-  <nav id="holeNav" class="flex overflow-x-auto gap-1.5 p-3 bg-white border-b border-slate-200">
-    <!-- JS로 1~18홀 버튼 생성 -->
-  </nav>
+  <!-- ==================== 1. 필드 입력 뷰 ==================== -->
+  <div id="fieldView">
+    <nav id="holeNav" class="flex overflow-x-auto gap-1.5 p-3 bg-white border-b border-slate-200"></nav>
 
-  <!-- 현재 선택된 홀 입력 카드 -->
-  <main class="p-4 max-w-md mx-auto">
-    <div class="bg-white rounded-2xl shadow-sm p-5 border border-slate-200">
-      <div class="flex justify-between items-center border-b pb-3 mb-4">
-        <div>
-          <span id="currentHoleTitle" class="text-2xl font-extrabold text-emerald-800">1 HOLE</span>
-          <span id="currentHoleParBadge" class="ml-2 px-2.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-sm font-bold">Par 4</span>
-        </div>
-        <div class="text-right">
-          <div class="text-xs text-slate-400">홀 스코어</div>
-          <div id="holeScoreDisplay" class="text-xl font-bold text-slate-800">-</div>
-        </div>
-      </div>
-
-      <!-- 입력 폼 (드롭다운) -->
-      <div class="space-y-4">
-        <div>
-          <label class="block text-xs font-bold text-slate-500 mb-1">1. 주요 사용 클럽</label>
-          <select id="clubSelect" class="w-full p-3 border border-slate-300 rounded-xl bg-slate-50 text-base font-medium">
-            <option value="1W">드라이버 (1W)</option>
-            <option value="3W/5W">우드 (3W/5W)</option>
-            <option value="UT">유틸리티 (UT)</option>
-            <option value="4I~5I">롱아이언 (4I~5I)</option>
-            <option value="6I~7I" selected>미들아이언 (6I~7I)</option>
-            <option value="8I~9I">숏아이언 (8I~9I)</option>
-            <option value="PW/AW/SW">웨지 (PW/AW/SW)</option>
-            <option value="PT">퍼터 (PT)</option>
-          </select>
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold text-slate-500 mb-1">2. 샷 자체 평가</label>
-          <select id="ratingSelect" class="w-full p-3 border border-slate-300 rounded-xl bg-slate-50 text-base font-medium">
-            <option value="상">상 (굿샷 / 의도대로 맞음)</option>
-            <option value="중" selected>중 (무난 / 플레이 가능)</option>
-            <option value="하">하 (미스샷 / 슬라이스·뒷땅 등)</option>
-          </select>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
+    <main class="p-4 max-w-md mx-auto">
+      <div class="bg-white rounded-2xl shadow-sm p-5 border border-slate-200">
+        <div class="flex justify-between items-center border-b pb-3 mb-4">
           <div>
-            <label class="block text-xs font-bold text-slate-500 mb-1">3-1. 몇 온 (On)</label>
+            <span id="currentHoleTitle" class="text-2xl font-extrabold text-emerald-800">1 HOLE</span>
+            <span id="currentHoleParBadge" class="ml-2 px-2.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-sm font-bold">Par 4</span>
+          </div>
+          <div class="text-right">
+            <div class="text-xs text-slate-400">홀 스코어</div>
+            <div id="holeScoreDisplay" class="text-xl font-bold text-slate-800">-</div>
+          </div>
+        </div>
+
+        <div class="mb-5">
+          <div class="flex justify-between items-center mb-2">
+            <label class="text-xs font-bold text-slate-600">1. 샷별 클럽 & 평가 (<span id="shotCountText">1</span>타 기록)</label>
+            <button type="button" id="addShotBtn" class="text-xs bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold px-2.5 py-1 rounded-lg active:bg-emerald-100">
+              + 샷 추가
+            </button>
+          </div>
+          <div id="shotsContainer" class="space-y-2"></div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 mb-5">
+          <div>
+            <label class="block text-xs font-bold text-slate-500 mb-1">2-1. 몇 온 (On)</label>
             <select id="onSelect" class="w-full p-3 border border-slate-300 rounded-xl bg-slate-50 text-base font-medium">
               <option value="1">1온</option>
               <option value="2" selected>2온</option>
@@ -85,7 +73,7 @@
             </select>
           </div>
           <div>
-            <label class="block text-xs font-bold text-slate-500 mb-1">3-2. 몇 펏 (Putt)</label>
+            <label class="block text-xs font-bold text-slate-500 mb-1">2-2. 몇 펏 (Putt)</label>
             <select id="puttSelect" class="w-full p-3 border border-slate-300 rounded-xl bg-slate-50 text-base font-medium">
               <option value="0">0펏 (칩인)</option>
               <option value="1">1펏</option>
@@ -95,239 +83,106 @@
             </select>
           </div>
         </div>
-      </div>
 
-      <!-- 저장 및 다음 홀 이동 버튼 -->
-      <div class="mt-6 flex gap-2">
-        <button id="saveHoleBtn" class="w-full bg-emerald-700 active:bg-emerald-800 text-white font-bold py-3.5 rounded-xl shadow text-base">
+        <button type="button" id="saveHoleBtn" class="w-full bg-emerald-700 active:bg-emerald-800 text-white font-bold py-3.5 rounded-xl shadow text-base">
           저장 후 다음 홀 →
         </button>
+        <p id="saveStatus" class="text-center text-xs text-emerald-600 mt-2 h-4"></p>
       </div>
-      <p id="saveStatus" class="text-center text-xs text-emerald-600 mt-2 h-4"></p>
-    </div>
-  </main>
-
-  <!-- 새 골프장 등록 모달 -->
-  <div id="courseModal" class="fixed inset-0 bg-black/60 hidden items-center justify-center p-4 z-50">
-    <div class="bg-white rounded-2xl w-full max-w-md max-h-[85vh] flex flex-col p-5">
-      <h2 class="text-lg font-bold mb-2">새 골프장 코스(Par) 등록</h2>
-      <input type="text" id="newCourseName" placeholder="골프장 이름 입력 (예: 태광CC)" class="w-full p-2.5 border rounded-lg mb-3 text-sm" />
-      <div id="parInputsContainer" class="overflow-y-auto grid grid-cols-3 gap-2 mb-4 pr-1">
-        <!-- JS로 1~18홀 Par 선택기 생성 -->
-      </div>
-      <div class="flex gap-2 mt-auto">
-        <button id="closeCourseModalBtn" class="w-1/3 py-2.5 bg-slate-200 rounded-lg font-semibold text-sm">취소</button>
-        <button id="saveCourseBtn" class="w-2/3 py-2.5 bg-emerald-700 text-white rounded-lg font-semibold text-sm">골프장 저장</button>
-      </div>
-    </div>
+    </main>
   </div>
 
-  <!-- Firebase SDK (Modular v10+) -->
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import {
-      getFirestore, collection, addDoc, getDocs, doc, setDoc,
-      enableIndexedDbPersistence
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  <!-- ==================== 2. 관리자 뷰 ==================== -->
+  <div id="adminView" class="hidden p-4 max-w-2xl mx-auto space-y-6">
+    <div class="flex gap-2">
+      <button type="button" id="adminSubHistoryBtn" class="flex-1 py-2.5 rounded-xl font-bold text-sm bg-emerald-700 text-white">플레이 기록 조회</button>
+      <button type="button" id="adminSubCourseBtn" class="flex-1 py-2.5 rounded-xl font-bold text-sm bg-white text-slate-700 border border-slate-300">골프장 등록</button>
+    </div>
 
-    const firebaseConfig = {
-  apiKey: "AIzaSyDoS8qZozxQCb2Lvdhdry3fLb9gPAi6Dpw",
-  authDomain: "mygolf-f42b0.firebaseapp.com",
-  projectId: "mygolf-f42b0",
-  storageBucket: "mygolf-f42b0.firebasestorage.app",
-  messagingSenderId: "522303214038",
-  appId: "1:522303214038:web:63a2954a08914c6c035477"
-};
-
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-
-    // 필드 음영지역 대비 오프라인 캐싱 활성화
-    enableIndexedDbPersistence(db).catch((err) => console.warn("Persistence:", err.code));
-
-    // 상태 변수
-    let courses = [];
-    let currentCourse = null;
-    let currentHole = 1;
-    let roundDocId = null;
-    let holesData = {}; // { 1: { par, club, rating, on, putt, score }, ... }
-
-    // DOM 요소
-    const roundDateEl = document.getElementById("roundDate");
-    const courseSelectEl = document.getElementById("courseSelect");
-    const holeNavEl = document.getElementById("holeNav");
-
-    // 오늘 날짜 기본 세팅
-    roundDateEl.value = new Date().toISOString().split("T")[0];
-
-    // 1. 골프장 목록 불러오기
-    async function loadCourses() {
-      const snap = await getDocs(collection(db, "courses"));
-      courses = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      courseSelectEl.innerHTML = `<option value="">골프장 선택...</option>` +
-        courses.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
-    }
-
-    // 2. 홀 네비게이션 렌더링
-    function renderHoleNav() {
-      const pars = currentCourse ? currentCourse.pars : Array(18).fill(4);
-      holeNavEl.innerHTML = "";
-      for (let i = 1; i <= 18; i++) {
-        const saved = holesData[i];
-        const isCurrent = i === currentHole;
-        const btn = document.createElement("button");
-        btn.className = `shrink-0 w-12 py-1.5 rounded-lg border text-center transition ${
-          isCurrent ? "bg-emerald-700 text-white border-emerald-700 font-bold" :
-          saved ? "bg-emerald-50 text-emerald-900 border-emerald-300" : "bg-slate-50 text-slate-600 border-slate-200"
-        }`;
-        btn.innerHTML = `
-          <div class="text-xs">${i}H</div>
-          <div class="text-[10px] opacity-80">P${pars[i - 1]}</div>
-          <div class="text-xs font-bold mt-0.5">${saved ? saved.score : "-"}</div>
-        `;
-        btn.onclick = () => selectHole(i);
-        holeNavEl.appendChild(btn);
-      }
-    }
-
-    // 3. 특정 홀 선택 시 화면 업데이트
-    function selectHole(holeNum) {
-      currentHole = holeNum;
-      const par = currentCourse ? currentCourse.pars[holeNum - 1] : 4;
-      document.getElementById("currentHoleTitle").textContent = `${holeNum} HOLE`;
-      document.getElementById("currentHoleParBadge").textContent = `Par ${par}`;
-
-      const saved = holesData[holeNum];
-      if (saved) {
-        document.getElementById("clubSelect").value = saved.club;
-        document.getElementById("ratingSelect").value = saved.rating;
-        document.getElementById("onSelect").value = saved.on;
-        document.getElementById("puttSelect").value = saved.putt;
-      } else {
-        // 기본값 추천 (Par 3 -> 1온, Par 4 -> 2온, Par 5 -> 3온)
-        document.getElementById("onSelect").value = Math.max(1, par - 2);
-        document.getElementById("puttSelect").value = 2;
-      }
-      updateHoleScorePreview();
-      renderHoleNav();
-    }
-
-    function updateHoleScorePreview() {
-      const par = currentCourse ? currentCourse.pars[currentHole - 1] : 4;
-      const on = Number(document.getElementById("onSelect").value);
-      const putt = Number(document.getElementById("puttSelect").value);
-      const score = on + putt;
-      const diff = score - par;
-      const diffText = diff === 0 ? "Par" : diff > 0 ? `+${diff}` : `${diff}`;
-      document.getElementById("holeScoreDisplay").textContent = `${score}타 (${diffText})`;
-    }
-
-    function updateTotalSummary() {
-      let totalScore = 0;
-      let totalPar = 0;
-      Object.values(holesData).forEach(h => {
-        totalScore += h.score;
-        totalPar += h.par;
-      });
-      const diff = totalScore - totalPar;
-      const diffStr = diff === 0 ? "E" : diff > 0 ? `+${diff}` : `${diff}`;
-      document.getElementById("totalSummary").textContent = `총 ${totalScore}타 (${diffStr})`;
-    }
-
-    // 4. 현재 홀 저장 및 Firestore 동기화
-    document.getElementById("saveHoleBtn").onclick = async () => {
-      if (!currentCourse) {
-        alert("먼저 상단에서 골프장을 선택하거나 추가해주세요.");
-        return;
-      }
-      const par = currentCourse.pars[currentHole - 1];
-      const club = document.getElementById("clubSelect").value;
-      const rating = document.getElementById("ratingSelect").value;
-      const on = Number(document.getElementById("onSelect").value);
-      const putt = Number(document.getElementById("puttSelect").value);
-      const score = on + putt;
-
-      holesData[currentHole] = { par, club, rating, on, putt, score };
-      updateTotalSummary();
-
-      if (!roundDocId) {
-        roundDocId = `${roundDateEl.value}_${currentCourse.id}_${Date.now()}`;
-      }
-
-      const statusEl = document.getElementById("saveStatus");
-      statusEl.textContent = "저장 중...";
-
-      await setDoc(doc(db, "rounds", roundDocId), {
-        date: roundDateEl.value,
-        courseId: currentCourse.id,
-        courseName: currentCourse.name,
-        holes: holesData,
-        updatedAt: new Date().toISOString()
-      }, { merge: true });
-
-      statusEl.textContent = `${currentHole}번 홀 저장 완료!`;
-      setTimeout(() => (statusEl.textContent = ""), 1500);
-
-      if (currentHole < 18) selectHole(currentHole + 1);
-      else renderHoleNav();
-    };
-
-    // 드롭다운 변경 시 실시간 타수 미리보기
-    document.getElementById("onSelect").onchange = updateHoleScorePreview;
-    document.getElementById("puttSelect").onchange = updateHoleScorePreview;
-
-    // 골프장 선택 이벤트
-    courseSelectEl.onchange = (e) => {
-      currentCourse = courses.find(c => c.id === e.target.value) || null;
-      holesData = {};
-      roundDocId = null;
-      selectHole(1);
-      updateTotalSummary();
-    };
-
-    // 새 골프장 등록 모달 로직
-    const modal = document.getElementById("courseModal");
-    const parInputsContainer = document.getElementById("parInputsContainer");
-    for (let i = 1; i <= 18; i++) {
-      parInputsContainer.innerHTML += `
-        <div class="flex items-center justify-between bg-slate-50 p-2 rounded border text-xs">
-          <span class="font-bold">${i}H</span>
-          <select class="par-input border rounded p-1 bg-white" data-hole="${i}">
-            <option value="3">Par 3</option>
-            <option value="4" selected>Par 4</option>
-            <option value="5">Par 5</option>
-          </select>
+    <section id="adminHistorySection" class="space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex justify-between items-center mb-3">
+          <h2 class="text-base font-bold text-slate-800">저장된 라운드 목록</h2>
+          <button type="button" id="refreshRoundsBtn" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg font-semibold">새로고침</button>
         </div>
-      `;
-    }
+        <div id="roundsListContainer" class="space-y-2">
+          <p class="text-sm text-slate-400">기록을 불러오는 중...</p>
+        </div>
+      </div>
 
-    document.getElementById("openCourseModalBtn").onclick = () => {
-      modal.classList.remove("hidden");
-      modal.classList.add("flex");
+      <div id="roundDetailCard" class="hidden bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex justify-between items-start border-b pb-3 mb-3">
+          <div>
+            <h3 id="detailTitle" class="text-lg font-extrabold text-emerald-800"></h3>
+            <p id="detailSub" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+          <span id="detailTotalBadge" class="px-3 py-1 bg-emerald-100 text-emerald-900 rounded-full text-sm font-bold"></span>
+        </div>
+        <div id="detailHolesContainer" class="space-y-2 max-h-[60vh] overflow-y-auto pr-1"></div>
+      </div>
+    </section>
+
+    <section id="adminCourseSection" class="hidden bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+      <h2 class="text-base font-bold mb-3">새 골프장 코스(Par) 등록</h2>
+      <input type="text" id="newCourseName" placeholder="골프장 이름 입력 (예: 고양123골프클럽)" class="w-full p-2.5 border rounded-xl mb-3 text-sm" />
+      <div id="parInputsContainer" class="grid grid-cols-3 gap-2 mb-4 max-h-72 overflow-y-auto pr-1"></div>
+      <button type="button" id="saveCourseBtn" class="w-full py-3 bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-bold text-sm">
+        골프장 저장
+      </button>
+      <p id="courseSaveMsg" class="text-center text-xs text-emerald-600 mt-2 h-4"></p>
+    </section>
+  </div>
+
+  <!-- 앱 진입점 -->
+  <script type="module">
+    import { initFieldView } from "./js/field.js";
+    import { initAdminView, loadRoundsHistory } from "./js/admin.js";
+
+    const tabFieldBtn = document.getElementById("tabFieldBtn");
+    const tabAdminBtn = document.getElementById("tabAdminBtn");
+    const fieldViewEl = document.getElementById("fieldView");
+    const adminViewEl = document.getElementById("adminView");
+    const fieldHeaderBarEl = document.getElementById("fieldHeaderBar");
+
+    const adminSubHistoryBtn = document.getElementById("adminSubHistoryBtn");
+    const adminSubCourseBtn = document.getElementById("adminSubCourseBtn");
+    const adminHistorySection = document.getElementById("adminHistorySection");
+    const adminCourseSection = document.getElementById("adminCourseSection");
+
+    tabFieldBtn.onclick = () => {
+      tabFieldBtn.className = "px-3 py-1.5 rounded-lg bg-white text-emerald-900";
+      tabAdminBtn.className = "px-3 py-1.5 rounded-lg text-emerald-100";
+      fieldViewEl.classList.remove("hidden");
+      fieldHeaderBarEl.classList.remove("hidden");
+      adminViewEl.classList.add("hidden");
     };
-    document.getElementById("closeCourseModalBtn").onclick = () => {
-      modal.classList.add("hidden");
-      modal.classList.remove("flex");
+
+    tabAdminBtn.onclick = () => {
+      tabAdminBtn.className = "px-3 py-1.5 rounded-lg bg-white text-emerald-900";
+      tabFieldBtn.className = "px-3 py-1.5 rounded-lg text-emerald-100";
+      fieldViewEl.classList.add("hidden");
+      fieldHeaderBarEl.classList.add("hidden");
+      adminViewEl.classList.remove("hidden");
+      loadRoundsHistory();
     };
 
-    document.getElementById("saveCourseBtn").onclick = async () => {
-      const name = document.getElementById("newCourseName").value.trim();
-      if (!name) return alert("골프장 이름을 입력하세요.");
-      const pars = Array.from(document.querySelectorAll(".par-input")).map(el => Number(el.value));
-
-      const docRef = await addDoc(collection(db, "courses"), { name, pars });
-      await loadCourses();
-      courseSelectEl.value = docRef.id;
-      currentCourse = { id: docRef.id, name, pars };
-      modal.classList.add("hidden");
-      modal.classList.remove("flex");
-      selectHole(1);
+    adminSubHistoryBtn.onclick = () => {
+      adminSubHistoryBtn.className = "flex-1 py-2.5 rounded-xl font-bold text-sm bg-emerald-700 text-white";
+      adminSubCourseBtn.className = "flex-1 py-2.5 rounded-xl font-bold text-sm bg-white text-slate-700 border border-slate-300";
+      adminHistorySection.classList.remove("hidden");
+      adminCourseSection.classList.add("hidden");
+      loadRoundsHistory();
     };
 
-    // 초기 실행
-    loadCourses();
-    renderHoleNav();
-    updateHoleScorePreview();
+    adminSubCourseBtn.onclick = () => {
+      adminSubCourseBtn.className = "flex-1 py-2.5 rounded-xl font-bold text-sm bg-emerald-700 text-white";
+      adminSubHistoryBtn.className = "flex-1 py-2.5 rounded-xl font-bold text-sm bg-white text-slate-700 border border-slate-300";
+      adminCourseSection.classList.remove("hidden");
+      adminHistorySection.classList.add("hidden");
+    };
+
+    initFieldView();
+    initAdminView();
   </script>
 </body>
 </html>
