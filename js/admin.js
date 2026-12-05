@@ -7,10 +7,29 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { db } from "./firebase-init.js";
 import { loadCourses } from "./field.js";
+import {
+  getDailyQuotaStatus,
+  runManualKoreanIngestion,
+  loadImportedCourses,
+  promoteImportedCourseToMaster
+} from "./ingestion.js";
 
 const roundsListContainer = document.getElementById("roundsListContainer");
 const roundDetailCard = document.getElementById("roundDetailCard");
 const parInputsContainer = document.getElementById("parInputsContainer");
+
+const quotaBadgeEl = document.getElementById("quotaBadge");
+const ingestKeywordEl = document.getElementById("ingestKeywordInput");
+const ingestBtnEl = document.getElementById("ingestKoreanCoursesBtn");
+const ingestStatusEl = document.getElementById("ingestStatusText");
+
+const importedListEl = document.getElementById("importedCoursesList");
+const importedCountEl = document.getElementById("importedTotalCount");
+const importedDetailCardEl = document.getElementById("importedDetailCard");
+const importedDetailTitleEl = document.getElementById("importedDetailTitle");
+const importedDetailMetaEl = document.getElementById("importedDetailMeta");
+const importedDetailParsEl = document.getElementById("importedDetailPars");
+const importedRawJsonEl = document.getElementById("importedRawJson");
 
 function initParInputs() {
   parInputsContainer.innerHTML = "";
@@ -28,6 +47,60 @@ function initParInputs() {
   }
 }
 
+async function refreshQuotaBadge() {
+  try {
+    const qStatus = await getDailyQuotaStatus();
+    quotaBadgeEl.textContent = `오늘 API 사용: ${qStatus.usedCount} / ${qStatus.dailyLimit} (잔여 ${qStatus.remaining}회)`;
+  } catch (err) {
+    quotaBadgeEl.textContent = "오늘 API 사용: 확인 불가";
+  }
+}
+
+ingestBtnEl.onclick = async () => {
+  ingestBtnEl.disabled = true;
+  ingestStatusEl.textContent = "수집 준비 중...";
+  ingestStatusEl.className = "text-xs text-slate-600";
+
+  try {
+    const result = await runManualKoreanIngestion({
+      customKeyword: ingestKeywordEl.value,
+      onProgress: (msg) => {
+        ingestStatusEl.textContent = msg;
+      }
+    });
+
+    await refreshQuotaBadge();
+    await loadCourses();
+
+    if (result.stoppedByQuota) {
+      ingestStatusEl.textContent = `오늘 일일 한도(${result.quota.dailyLimit}회)에 도달했습니다. 내일 이어서 수집하세요.`;
+      ingestStatusEl.className = "text-xs text-amber-700 font-semibold";
+      return;
+    }
+
+    if (result.noMoreKeywords) {
+      ingestStatusEl.textContent = "등록된 검색 큐를 모두 완료했습니다. 새 검색어를 입력해 실행하세요.";
+      ingestStatusEl.className = "text-xs text-emerald-700 font-semibold";
+      return;
+    }
+
+    ingestStatusEl.textContent =
+      `[${result.keywordUsed}] 조회 ${result.fetchedCount}건 중 한국 신규 저장 ${result.newKoreanSavedCount}건 ` +
+      `(중복 제외 ${result.skippedDuplicateCount}건, 해외/비일치 제외 ${result.skippedNonKoreanCount}건)`;
+    ingestStatusEl.className = "text-xs text-emerald-700 font-semibold";
+
+    if (!document.getElementById("adminImportedSection").classList.contains("hidden")) {
+      await loadImportedDataView();
+    }
+  } catch (err) {
+    console.error(err);
+    ingestStatusEl.textContent = `수집 오류: ${err.message}`;
+    ingestStatusEl.className = "text-xs text-rose-600 font-semibold";
+  } finally {
+    ingestBtnEl.disabled = false;
+  }
+};
+
 document.getElementById("saveCourseBtn").onclick = async () => {
   const name = document.getElementById("newCourseName").value.trim();
   const msgEl = document.getElementById("courseSaveMsg");
@@ -39,12 +112,81 @@ document.getElementById("saveCourseBtn").onclick = async () => {
   await addDoc(collection(db, "courses"), {
     name,
     pars,
+    source: { provider: "manual" },
     createdAt: new Date().toISOString()
   });
   await loadCourses();
   document.getElementById("newCourseName").value = "";
   msgEl.textContent = `"${name}" 골프장이 등록되었습니다.`;
   setTimeout(() => (msgEl.textContent = ""), 2000);
+};
+
+export async function loadImportedDataView() {
+  importedListEl.innerHTML = `<p class="text-sm text-slate-400">가져온 데이터를 불러오는 중...</p>`;
+  const rows = await loadImportedCourses();
+  importedCountEl.textContent = `총 ${rows.length}건`;
+
+  if (rows.length === 0) {
+    importedListEl.innerHTML = `<p class="text-sm text-slate-400">아직 가져온 한국 골프장 데이터가 없습니다. '골프장 등록' 탭에서 수집 버튼을 눌러보세요.</p>`;
+    importedDetailCardEl.classList.add("hidden");
+    return;
+  }
+
+  importedListEl.innerHTML = "";
+  rows.forEach((row) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className =
+      "w-full text-left p-3 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 flex justify-between items-center transition";
+
+    const locText = [row.city, row.country].filter(Boolean).join(" · ") || "위치 미기재";
+    const fetchedDate = row.fetchedAt ? row.fetchedAt.slice(0, 10) : "-";
+
+    btn.innerHTML = `
+      <div class="min-w-0 pr-2">
+        <div class="font-bold text-sm text-slate-800 truncate">${row.name || "이름 없음"}</div>
+        <div class="text-xs text-slate-500 truncate">${locText} · 검색어: ${row.keywordUsed || "-"} · 수집일: ${fetchedDate}</div>
+      </div>
+      <span class="text-xs font-bold text-emerald-700 shrink-0">상세/JSON 보기 →</span>
+    `;
+    btn.onclick = () => renderImportedDetail(row);
+    importedListEl.appendChild(btn);
+  });
+}
+
+function renderImportedDetail(row) {
+  importedDetailCardEl.classList.remove("hidden");
+  importedDetailTitleEl.textContent = row.name || "이름 없음";
+  importedDetailMetaEl.textContent =
+    `External ID: ${row.externalId || "-"} · 위치: ${[row.city, row.country].filter(Boolean).join(", ") || "-"} · 수집: ${row.fetchedAt || "-"}`;
+
+  const pars = Array.isArray(row.pars) ? row.pars : [];
+  importedDetailParsEl.innerHTML = pars.length
+    ? pars
+        .map(
+          (p, idx) =>
+            `<span class="px-2 py-1 rounded bg-slate-100 border border-slate-200 text-xs font-semibold">${idx + 1}H: Par ${p}</span>`
+        )
+        .join("")
+    : `<span class="text-xs text-slate-400">Par 정보 없음</span>`;
+
+  importedRawJsonEl.textContent = JSON.stringify(row.rawData ?? row, null, 2);
+  importedDetailCardEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+document.getElementById("refreshImportedBtn").onclick = loadImportedDataView;
+
+document.getElementById("promoteImportedBtn").onclick = async () => {
+  const rawText = importedRawJsonEl.textContent;
+  if (!rawText) return;
+  const currentId = importedDetailMetaEl.textContent.match(/External ID:\s*([^\s·]+)/)?.[1];
+  const rows = await loadImportedCourses();
+  const target = rows.find((r) => String(r.externalId) === String(currentId));
+  if (!target) return;
+
+  await promoteImportedCourseToMaster(target);
+  await loadCourses();
+  alert(`"${target.name}"을(를) 필드 선택용 골프장 목록(courses)에 복제 등록했습니다.`);
 };
 
 export async function loadRoundsHistory() {
@@ -125,4 +267,5 @@ document.getElementById("refreshRoundsBtn").onclick = loadRoundsHistory;
 
 export function initAdminView() {
   initParInputs();
+  refreshQuotaBadge();
 }
