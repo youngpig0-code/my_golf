@@ -93,12 +93,15 @@
   </div>
 
   <!-- ==================== 2. 관리자 뷰 ==================== -->
-  <div id="adminView" class="hidden p-4 max-w-2xl mx-auto space-y-6">
-    <div class="flex gap-2">
-      <button type="button" id="adminSubHistoryBtn" class="flex-1 py-2.5 rounded-xl font-bold text-sm bg-emerald-700 text-white">플레이 기록 조회</button>
-      <button type="button" id="adminSubCourseBtn" class="flex-1 py-2.5 rounded-xl font-bold text-sm bg-white text-slate-700 border border-slate-300">골프장 등록</button>
+  <div id="adminView" class="hidden p-4 max-w-3xl mx-auto space-y-6">
+    <!-- 관리자 하위 3탭 -->
+    <div class="grid grid-cols-3 gap-2">
+      <button type="button" id="adminSubHistoryBtn" class="py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-emerald-700 text-white">플레이 기록</button>
+      <button type="button" id="adminSubCourseBtn" class="py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-white text-slate-700 border border-slate-300">골프장 수집/등록</button>
+      <button type="button" id="adminSubImportedBtn" class="py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-white text-slate-700 border border-slate-300">가져온 데이터 보기</button>
     </div>
 
+    <!-- A. 플레이 기록 조회 -->
     <section id="adminHistorySection" class="space-y-4">
       <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
         <div class="flex justify-between items-center mb-3">
@@ -122,21 +125,90 @@
       </div>
     </section>
 
-    <section id="adminCourseSection" class="hidden bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
-      <h2 class="text-base font-bold mb-3">새 골프장 코스(Par) 등록</h2>
-      <input type="text" id="newCourseName" placeholder="골프장 이름 입력 (예: 고양123골프클럽)" class="w-full p-2.5 border rounded-xl mb-3 text-sm" />
-      <div id="parInputsContainer" class="grid grid-cols-3 gap-2 mb-4 max-h-72 overflow-y-auto pr-1"></div>
-      <button type="button" id="saveCourseBtn" class="w-full py-3 bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-bold text-sm">
-        골프장 저장
-      </button>
-      <p id="courseSaveMsg" class="text-center text-xs text-emerald-600 mt-2 h-4"></p>
+    <!-- B. 골프장 수집(수동) 및 수동 등록 -->
+    <section id="adminCourseSection" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-bold text-slate-800">한국 골프장 API 수동 수집</h2>
+          <span id="quotaBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-900">
+            오늘 API 사용: - / 35
+          </span>
+        </div>
+        <p class="text-xs text-slate-500 leading-relaxed">
+          버튼을 누르면 미처리 한국 검색 큐(또는 지정 키워드)로 조회 후 <strong>중복 ID를 제외하고 신규 한국 골프장만</strong> DB에 저장합니다. 비워두면 준비된 한국 키워드 순서대로 이어서 수집합니다.
+        </p>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            id="ingestKeywordInput"
+            placeholder="선택: 특정 검색어 지정 (예: Yongin, Jeju, Korea)"
+            class="flex-1 p-2.5 border rounded-xl text-sm"
+          />
+          <button
+            type="button"
+            id="ingestKoreanCoursesBtn"
+            class="px-4 py-2.5 bg-slate-800 active:bg-slate-900 text-white rounded-xl font-bold text-sm shrink-0 disabled:opacity-50"
+          >
+            골프장 정보 가져오기
+          </button>
+        </div>
+        <p id="ingestStatusText" class="text-xs text-slate-500 min-h-[1.25rem]"></p>
+      </div>
+
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+        <h2 class="text-base font-bold mb-3">새 골프장 코스(Par) 직접 등록</h2>
+        <input type="text" id="newCourseName" placeholder="골프장 이름 입력 (예: 고양123골프클럽)" class="w-full p-2.5 border rounded-xl mb-3 text-sm" />
+        <div id="parInputsContainer" class="grid grid-cols-3 gap-2 mb-4 max-h-72 overflow-y-auto pr-1"></div>
+        <button type="button" id="saveCourseBtn" class="w-full py-3 bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-bold text-sm">
+          골프장 저장
+        </button>
+        <p id="courseSaveMsg" class="text-center text-xs text-emerald-600 mt-2 h-4"></p>
+      </div>
+    </section>
+
+    <!-- C. 가져온 데이터 보기 (원본 JSON 및 필드 검토) -->
+    <section id="adminImportedSection" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="flex justify-between items-center mb-3">
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-bold text-slate-800">가져온 한국 골프장 데이터</h2>
+            <span id="importedTotalCount" class="text-xs font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">총 0건</span>
+          </div>
+          <button type="button" id="refreshImportedBtn" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg font-semibold">새로고침</button>
+        </div>
+        <div id="importedCoursesList" class="space-y-2 max-h-80 overflow-y-auto pr-1">
+          <p class="text-sm text-slate-400">데이터를 불러오는 중...</p>
+        </div>
+      </div>
+
+      <div id="importedDetailCard" class="hidden bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+        <div class="flex flex-wrap justify-between items-start gap-2 border-b pb-3">
+          <div>
+            <h3 id="importedDetailTitle" class="text-lg font-extrabold text-emerald-800"></h3>
+            <p id="importedDetailMeta" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+          <button type="button" id="promoteImportedBtn" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold">
+            필드 코스 목록에 복제 추가
+          </button>
+        </div>
+
+        <div>
+          <div class="text-xs font-bold text-slate-600 mb-1.5">추출된 홀별 Par</div>
+          <div id="importedDetailPars" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div>
+          <div class="text-xs font-bold text-slate-600 mb-1.5">API 원본 응답 (Raw JSON)</div>
+          <pre id="importedRawJson" class="p-3 rounded-xl bg-slate-900 text-emerald-200 text-xs overflow-x-auto max-h-96"></pre>
+        </div>
+      </div>
     </section>
   </div>
 
   <!-- 앱 진입점 -->
   <script type="module">
     import { initFieldView } from "./js/field.js";
-    import { initAdminView, loadRoundsHistory } from "./js/admin.js";
+    import { initAdminView, loadRoundsHistory, loadImportedDataView } from "./js/admin.js";
 
     const tabFieldBtn = document.getElementById("tabFieldBtn");
     const tabAdminBtn = document.getElementById("tabAdminBtn");
@@ -146,8 +218,24 @@
 
     const adminSubHistoryBtn = document.getElementById("adminSubHistoryBtn");
     const adminSubCourseBtn = document.getElementById("adminSubCourseBtn");
+    const adminSubImportedBtn = document.getElementById("adminSubImportedBtn");
+
     const adminHistorySection = document.getElementById("adminHistorySection");
     const adminCourseSection = document.getElementById("adminCourseSection");
+    const adminImportedSection = document.getElementById("adminImportedSection");
+
+    function setAdminSubTab(active) {
+      const activeCls = "py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-emerald-700 text-white";
+      const inactiveCls = "py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-white text-slate-700 border border-slate-300";
+
+      adminSubHistoryBtn.className = active === "history" ? activeCls : inactiveCls;
+      adminSubCourseBtn.className = active === "course" ? activeCls : inactiveCls;
+      adminSubImportedBtn.className = active === "imported" ? activeCls : inactiveCls;
+
+      adminHistorySection.classList.toggle("hidden", active !== "history");
+      adminCourseSection.classList.toggle("hidden", active !== "course");
+      adminImportedSection.classList.toggle("hidden", active !== "imported");
+    }
 
     tabFieldBtn.onclick = () => {
       tabFieldBtn.className = "px-3 py-1.5 rounded-lg bg-white text-emerald-900";
@@ -163,22 +251,22 @@
       fieldViewEl.classList.add("hidden");
       fieldHeaderBarEl.classList.add("hidden");
       adminViewEl.classList.remove("hidden");
+      setAdminSubTab("history");
       loadRoundsHistory();
     };
 
     adminSubHistoryBtn.onclick = () => {
-      adminSubHistoryBtn.className = "flex-1 py-2.5 rounded-xl font-bold text-sm bg-emerald-700 text-white";
-      adminSubCourseBtn.className = "flex-1 py-2.5 rounded-xl font-bold text-sm bg-white text-slate-700 border border-slate-300";
-      adminHistorySection.classList.remove("hidden");
-      adminCourseSection.classList.add("hidden");
+      setAdminSubTab("history");
       loadRoundsHistory();
     };
 
     adminSubCourseBtn.onclick = () => {
-      adminSubCourseBtn.className = "flex-1 py-2.5 rounded-xl font-bold text-sm bg-emerald-700 text-white";
-      adminSubHistoryBtn.className = "flex-1 py-2.5 rounded-xl font-bold text-sm bg-white text-slate-700 border border-slate-300";
-      adminCourseSection.classList.remove("hidden");
-      adminHistorySection.classList.add("hidden");
+      setAdminSubTab("course");
+    };
+
+    adminSubImportedBtn.onclick = () => {
+      setAdminSubTab("imported");
+      loadImportedDataView();
     };
 
     initFieldView();
