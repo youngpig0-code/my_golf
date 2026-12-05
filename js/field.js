@@ -8,9 +8,11 @@ import { db } from "./firebase-init.js";
 
 const CLUB_OPTIONS = ["1W", "3W/5W", "UT", "4I~5I", "6I~7I", "8I~9I", "PW/AW/SW", "PT"];
 const RATING_OPTIONS = ["상", "중", "하"];
+const TEE_OPTIONS = ["red", "white", "black"];
 
 let courses = [];
 let currentCourse = null;
+let currentTee = "white";
 let currentHole = 1;
 let roundDocId = null;
 let holesData = {};
@@ -18,14 +20,121 @@ let currentShots = [{ club: "1W", rating: "중" }];
 
 const roundDateEl = document.getElementById("roundDate");
 const courseSelectEl = document.getElementById("courseSelect");
+const teeSelectEl = document.getElementById("teeSelect");
 const holeNavEl = document.getElementById("holeNav");
 const shotsContainerEl = document.getElementById("shotsContainer");
+const holeLengthDisplayEl = document.getElementById("holeLengthDisplay");
+const holeHandicapDisplayEl = document.getElementById("holeHandicapDisplay");
 
 roundDateEl.value = new Date().toISOString().split("T")[0];
 
+// 코스 문서(courses / imported_courses 병합 구조)에서 tees 목록 추출
+function collectTeeObjects(course) {
+  if (!course || typeof course !== "object") return [];
+  const detail = course.detailData || course.rawData?.detail || course.rawData || course;
+  const teesSource = detail?.tees ?? course?.tees;
+  if (!teesSource) return [];
+
+  if (Array.isArray(teesSource)) {
+    return teesSource.filter((t) => t && typeof t === "object");
+  }
+  if (typeof teesSource === "object") {
+    return Object.values(teesSource)
+      .flat()
+      .filter((t) => t && typeof t === "object");
+  }
+  return [];
+}
+
+// 선택된 tee('red' | 'white' | 'black')에 매칭되는 티 객체 찾기
+function findMatchingTeeObj(course, teeName) {
+  const target = String(teeName || "").toLowerCase();
+  const list = collectTeeObjects(course);
+  if (list.length === 0) return null;
+
+  const exact = list.find((t) => {
+    const label = String(t.tee_name || t.name || t.color || t.tee || "").toLowerCase();
+    return label === target || label.includes(target);
+  });
+  return exact || null;
+}
+
+// 특정 홀(1~18)의 길이(yardage/meters)와 핸디캡(handicap) 조회
+function getHoleTeeMeta(course, teeName, holeNum) {
+  const teeObj = findMatchingTeeObj(course, teeName);
+  const detail = course?.detailData || course?.rawData?.detail || course?.rawData || course;
+  const holeList =
+    (Array.isArray(teeObj?.holes) && teeObj.holes) ||
+    (Array.isArray(detail?.holes) && detail.holes) ||
+    [];
+
+  const matchedHole =
+    holeList.find((h) => Number(h.hole_number ?? h.hole ?? h.number) === Number(holeNum)) ||
+    holeList[holeNum - 1] ||
+    null;
+
+  let lengthText = "-";
+  if (matchedHole) {
+    const yards = matchedHole.yardage ?? matchedHole.yards ?? matchedHole.length_yards;
+    const meters = matchedHole.meters ?? matchedHole.meter ?? matchedHole.length_meters;
+    if (yards != null && yards !== "") {
+      lengthText = `${yards} yd`;
+    } else if (meters != null && meters !== "") {
+      lengthText = `${meters} m`;
+    }
+  } else if (teeObj) {
+    const totalYards = teeObj.total_yards ?? teeObj.yardage;
+    const totalMeters = teeObj.total_meters ?? teeObj.meters;
+    if (totalYards != null && totalYards !== "") {
+      lengthText = `${totalYards} yd (총장)`;
+    } else if (totalMeters != null && totalMeters !== "") {
+      lengthText = `${totalMeters} m (총장)`;
+    }
+  }
+
+  const rawHcp =
+    matchedHole?.handicap ??
+    matchedHole?.hcp ??
+    matchedHole?.handicap_index ??
+    null;
+  const handicapText = rawHcp != null && rawHcp !== "" ? `HCP ${rawHcp}` : "HCP -";
+
+  return { lengthText, handicapText };
+}
+
+function updateHoleTeeInfoDisplay() {
+  const { lengthText, handicapText } = getHoleTeeMeta(currentCourse, currentTee, currentHole);
+  if (holeLengthDisplayEl) {
+    holeLengthDisplayEl.textContent = lengthText;
+  }
+  if (holeHandicapDisplayEl) {
+    holeHandicapDisplayEl.textContent = handicapText;
+  }
+}
+
 export async function loadCourses() {
-  const snap = await getDocs(collection(db, "courses"));
-  courses = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const [masterSnap, importedSnap] = await Promise.all([
+    getDocs(collection(db, "courses")),
+    getDocs(collection(db, "imported_courses"))
+  ]);
+
+  const importedMap = new Map();
+  importedSnap.docs.forEach((d) => {
+    importedMap.set(d.id, d.data());
+  });
+
+  courses = masterSnap.docs.map((d) => {
+    const masterData = d.data();
+    const impData = importedMap.get(d.id) || {};
+    return {
+      id: d.id,
+      ...masterData,
+      detailData: masterData.detailData || impData.detailData || null,
+      rawData: masterData.rawData || impData.rawData || null,
+      tees: masterData.tees || impData.detailData?.tees || impData.rawData?.tees || null
+    };
+  });
+
   const prevVal = courseSelectEl.value;
   courseSelectEl.innerHTML =
     `<option value="">골프장 선택...</option>` +
@@ -134,6 +243,7 @@ function selectHole(holeNum) {
   }
 
   renderShots();
+  updateHoleTeeInfoDisplay();
   updateHoleScorePreview();
   renderHoleNav();
 }
@@ -170,9 +280,13 @@ document.getElementById("saveHoleBtn").onclick = async () => {
   const putt = Number(document.getElementById("puttSelect").value);
   const score = on + putt;
   const shots = currentShots.map((s) => ({ club: s.club, rating: s.rating }));
+  const { lengthText, handicapText } = getHoleTeeMeta(currentCourse, currentTee, currentHole);
 
   holesData[currentHole] = {
     par,
+    tee: currentTee,
+    length: lengthText,
+    handicap: handicapText,
     shots,
     club: shots[0]?.club || "",
     rating: shots[0]?.rating || "",
@@ -183,7 +297,7 @@ document.getElementById("saveHoleBtn").onclick = async () => {
   updateTotalSummary();
 
   if (!roundDocId) {
-    roundDocId = `${roundDateEl.value}_${currentCourse.id}_${Date.now()}`;
+    roundDocId = `${roundDateEl.value}_${currentCourse.id}_${currentTee}_${Date.now()}`;
   }
 
   const totalScore = Object.values(holesData).reduce((acc, h) => acc + (h.score || 0), 0);
@@ -198,6 +312,7 @@ document.getElementById("saveHoleBtn").onclick = async () => {
       date: roundDateEl.value,
       courseId: currentCourse.id,
       courseName: currentCourse.name,
+      tee: currentTee,
       totalScore,
       totalPar,
       holes: holesData,
@@ -216,6 +331,14 @@ document.getElementById("saveHoleBtn").onclick = async () => {
 document.getElementById("onSelect").onchange = updateHoleScorePreview;
 document.getElementById("puttSelect").onchange = updateHoleScorePreview;
 
+if (teeSelectEl) {
+  teeSelectEl.value = TEE_OPTIONS.includes(currentTee) ? currentTee : "white";
+  teeSelectEl.onchange = (e) => {
+    currentTee = e.target.value || "white";
+    updateHoleTeeInfoDisplay();
+  };
+}
+
 courseSelectEl.onchange = (e) => {
   currentCourse = courses.find((c) => c.id === e.target.value) || null;
   holesData = {};
@@ -228,5 +351,6 @@ export function initFieldView() {
   loadCourses();
   renderHoleNav();
   renderShots();
+  updateHoleTeeInfoDisplay();
   updateHoleScorePreview();
 }
