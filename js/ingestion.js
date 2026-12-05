@@ -36,6 +36,20 @@ const DEFAULT_KR_QUERIES = [
   "Jeonnam"
 ];
 
+function cleanCourseLabel(rawName, fallback) {
+  const str = String(rawName || fallback || "").replace(/\+/g, " ").trim();
+  return str || fallback || "이름 없는 골프장";
+}
+
+function buildDisplayCourseName(item, fallbackId) {
+  const club = cleanCourseLabel(item.club_name, "");
+  const course = cleanCourseLabel(item.course_name || item.name, "");
+  if (club && course && club.toLowerCase() !== course.toLowerCase()) {
+    return `${club} - ${course}`;
+  }
+  return course || club || `Korea Course ${fallbackId}`;
+}
+
 function getTodayKey() {
   const now = new Date();
   const y = now.getFullYear();
@@ -193,7 +207,78 @@ export function extractParsFromCourse(courseObj) {
   return Array(18).fill(4);
 }
 
-// 수동 수집 1배치 실행: 남은 일일 한도 내에서 신규 한국 코스 수집 및 저장
+// /v1/courses/{id} 상세 정보 조회
+export async function fetchCourseDetailById(courseId) {
+  const url = `${API_BASE_URL}/courses/${encodeURIComponent(courseId)}`;
+  const res = await fetch(url, {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${GOLF_COURSE_API_KEY}`,
+      Accept: "application/json"
+    }
+  });
+
+  if (!res.ok) {
+    throw new Error(`상세 조회 실패 (${courseId}): HTTP ${res.status}`);
+  }
+
+  const json = await res.json();
+  return json?.course && typeof json.course === "object" ? json.course : json;
+}
+
+// 아직 상세(/v1/courses/{id}) 조회가 안 된 한국 코스 목록 조회
+async function getPendingDetailCourses() {
+  const snap = await getDocs(collection(db, "imported_courses"));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .filter((docItem) => docItem.externalId && docItem.detailFetched !== true);
+}
+
+// 상세 정보를 반영해 imported_courses 및 courses 갱신
+async function applyDetailToCourse(importedDoc, detailObj) {
+  const mergedRaw = {
+    ...(importedDoc.rawData || {}),
+    detail: detailObj
+  };
+  const pars = extractParsFromCourse(detailObj);
+  const name = buildDisplayCourseName(detailObj, importedDoc.externalId) || importedDoc.name;
+  const country = detailObj.location?.country || detailObj.country || importedDoc.country || "South Korea";
+  const city = detailObj.location?.city || detailObj.city || importedDoc.city || "";
+  const nowIso = new Date().toISOString();
+
+  await setDoc(
+    doc(db, "imported_courses", importedDoc.id),
+    {
+      name,
+      country,
+      city,
+      pars,
+      detailFetched: true,
+      detailFetchedAt: nowIso,
+      detailData: detailObj,
+      rawData: mergedRaw
+    },
+    { merge: true }
+  );
+
+  await setDoc(
+    doc(db, "courses", importedDoc.id),
+    {
+      name,
+      pars,
+      country,
+      city,
+      externalSource: {
+        provider: "golfcourseapi",
+        externalId: String(importedDoc.externalId)
+      },
+      updatedAt: nowIso
+    },
+    { merge: true }
+  );
+}
+
+// 수동 수집 실행: 남은 일일 한도 내에서 /v1/search 후 /v1/courses/{id} 상세까지 순차 수집
 export async function runManualKoreanIngestion({ customKeyword = "", onProgress } = {}) {
   if (!GOLF_COURSE_API_KEY || GOLF_COURSE_API_KEY === "YOUR_GOLF_COURSE_API_KEY") {
     throw new Error("js/firebase-init.js에 GOLF_COURSE_API_KEY를 먼저 입력하세요.");
@@ -207,6 +292,51 @@ export async function runManualKoreanIngestion({ customKeyword = "", onProgress 
       keywordUsed: null,
       fetchedCount: 0,
       newKoreanSavedCount: 0,
+      detailFetchedCount: 0,
+      skippedDuplicateCount: 0,
+      skippedNonKoreanCount: 0
+    };
+  }
+
+  let detailFetchedCount = 0;
+
+  // 1) 이전에 검색만 되고 상세(/v1/courses/{id})가 미수집인 한국 코스가 있다면 먼저 상세 조회
+  let pendingDetails = await getPendingDetailCourses();
+  for (const item of pendingDetails) {
+    quota = await getDailyQuotaStatus();
+    if (quota.remaining <= 0) {
+      return {
+        stoppedByQuota: true,
+        quota,
+        keywordUsed: item.keywordUsed || null,
+        fetchedCount: 0,
+        newKoreanSavedCount: 0,
+        detailFetchedCount,
+        skippedDuplicateCount: 0,
+        skippedNonKoreanCount: 0
+      };
+    }
+
+    if (onProgress) {
+      onProgress(`상세 조회 중: ${item.name} (${item.externalId}) · 잔여 ${quota.remaining}회`);
+    }
+
+    const detailObj = await fetchCourseDetailById(item.externalId);
+    quota = await incrementQuotaUsage(1);
+    await applyDetailToCourse(item, detailObj);
+    detailFetchedCount++;
+  }
+
+  // 2) 남은 한도가 있으면 다음 검색어로 /v1/search 실행
+  quota = await getDailyQuotaStatus();
+  if (quota.remaining <= 0) {
+    return {
+      stoppedByQuota: true,
+      quota,
+      keywordUsed: null,
+      fetchedCount: 0,
+      newKoreanSavedCount: 0,
+      detailFetchedCount,
       skippedDuplicateCount: 0,
       skippedNonKoreanCount: 0
     };
@@ -221,6 +351,7 @@ export async function runManualKoreanIngestion({ customKeyword = "", onProgress 
       keywordUsed: null,
       fetchedCount: 0,
       newKoreanSavedCount: 0,
+      detailFetchedCount,
       skippedDuplicateCount: 0,
       skippedNonKoreanCount: 0
     };
@@ -239,11 +370,10 @@ export async function runManualKoreanIngestion({ customKeyword = "", onProgress 
     }
   });
 
-  // API 호출 1회 소모 기록
   quota = await incrementQuotaUsage(1);
 
   if (!res.ok) {
-    throw new Error(`GolfCourseAPI 응답 오류: HTTP ${res.status}`);
+    throw new Error(`GolfCourseAPI 검색 오류: HTTP ${res.status}`);
   }
 
   const payload = await res.json();
@@ -258,20 +388,20 @@ export async function runManualKoreanIngestion({ customKeyword = "", onProgress 
   let newKoreanSavedCount = 0;
   let skippedDuplicateCount = 0;
   let skippedNonKoreanCount = 0;
+  const newlyAddedKoreanDocs = [];
 
   for (let i = 0; i < rawList.length; i++) {
     const item = rawList[i];
-    const extId = String(item.id ?? item.course_id ?? `${nextQuery.keyword}_${i}`);
-    const seenDocId = `golfcourseapi_${extId}`;
+    const extId = String(item.id ?? item.course_id ?? "");
+    if (!extId) continue;
 
-    // 이미 수집한 코스 제외
+    const seenDocId = `golfcourseapi_${extId}`;
     const seenSnap = await getDoc(doc(db, "ingestion_seen_courses", seenDocId));
     if (seenSnap.exists()) {
       skippedDuplicateCount++;
       continue;
     }
 
-    // 한국 골프장 필터링
     if (!isKoreanCourseItem(item)) {
       skippedNonKoreanCount++;
       await setDoc(doc(db, "ingestion_seen_courses", seenDocId), {
@@ -283,24 +413,25 @@ export async function runManualKoreanIngestion({ customKeyword = "", onProgress 
       continue;
     }
 
-    const name = item.course_name || item.club_name || item.name || `Korea Course ${extId}`;
+    const name = buildDisplayCourseName(item, extId);
     const country = item.location?.country || item.country || "South Korea";
     const city = item.location?.city || item.city || "";
     const pars = extractParsFromCourse(item);
+    const fetchedAt = new Date().toISOString();
 
-    // 1) 원본 전체(rawData) 및 요약 정보 저장용 컬렉션
-    await setDoc(doc(db, "imported_courses", seenDocId), {
+    const importedRecord = {
       externalId: extId,
       name,
       country,
       city,
       pars,
+      detailFetched: false,
       rawData: item,
       keywordUsed: nextQuery.keyword,
-      fetchedAt: new Date().toISOString()
-    });
+      fetchedAt
+    };
 
-    // 2) 필드 스코어 입력용 마스터 컬렉션에도 동일 externalId 기준으로 적재
+    await setDoc(doc(db, "imported_courses", seenDocId), importedRecord);
     await setDoc(
       doc(db, "courses", seenDocId),
       {
@@ -312,30 +443,55 @@ export async function runManualKoreanIngestion({ customKeyword = "", onProgress 
           provider: "golfcourseapi",
           externalId: extId
         },
-        updatedAt: new Date().toISOString()
+        updatedAt: fetchedAt
       },
       { merge: true }
     );
-
-    // 3) 중복 수집 방지용 ID 기록
     await setDoc(doc(db, "ingestion_seen_courses", seenDocId), {
       externalId: extId,
       isKorean: true,
       name,
       keywordUsed: nextQuery.keyword,
-      seenAt: new Date().toISOString()
+      seenAt: fetchedAt
     });
 
     newKoreanSavedCount++;
+    newlyAddedKoreanDocs.push({ id: seenDocId, ...importedRecord });
   }
 
-  // 해당 검색어 큐 완료 처리
+  // 3) 방금 저장된 한국 코스들에 대해 남은 쿼터 내에서 바로 /v1/courses/{id} 상세 호출
+  for (const krDoc of newlyAddedKoreanDocs) {
+    quota = await getDailyQuotaStatus();
+    if (quota.remaining <= 0) {
+      return {
+        stoppedByQuota: true,
+        quota,
+        keywordUsed: nextQuery.keyword,
+        fetchedCount: rawList.length,
+        newKoreanSavedCount,
+        detailFetchedCount,
+        skippedDuplicateCount,
+        skippedNonKoreanCount
+      };
+    }
+
+    if (onProgress) {
+      onProgress(`상세 정보 가져오는 중: ${krDoc.name} (${krDoc.externalId}) · 잔여 ${quota.remaining}회`);
+    }
+
+    const detailObj = await fetchCourseDetailById(krDoc.externalId);
+    quota = await incrementQuotaUsage(1);
+    await applyDetailToCourse(krDoc, detailObj);
+    detailFetchedCount++;
+  }
+
   await setDoc(
     doc(db, "ingestion_queries", nextQuery.id),
     {
       status: "done",
       lastFetchedCount: rawList.length,
       lastSavedKoreanCount: newKoreanSavedCount,
+      lastDetailFetchedCount: detailFetchedCount,
       completedAt: new Date().toISOString()
     },
     { merge: true }
@@ -348,6 +504,7 @@ export async function runManualKoreanIngestion({ customKeyword = "", onProgress 
     keywordUsed: nextQuery.keyword,
     fetchedCount: rawList.length,
     newKoreanSavedCount,
+    detailFetchedCount,
     skippedDuplicateCount,
     skippedNonKoreanCount
   };
@@ -360,9 +517,10 @@ export async function loadImportedCourses(maxCount = 200) {
 }
 
 export async function promoteImportedCourseToMaster(importedDoc) {
-  const pars = Array.isArray(importedDoc.pars) && importedDoc.pars.length === 18
-    ? importedDoc.pars
-    : Array(18).fill(4);
+  const pars =
+    Array.isArray(importedDoc.pars) && importedDoc.pars.length === 18
+      ? importedDoc.pars
+      : Array(18).fill(4);
 
   return addDoc(collection(db, "courses"), {
     name: importedDoc.name,
