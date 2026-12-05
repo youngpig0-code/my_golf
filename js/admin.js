@@ -73,7 +73,8 @@ ingestBtnEl.onclick = async () => {
     await loadCourses();
 
     if (result.stoppedByQuota) {
-      ingestStatusEl.textContent = `오늘 일일 한도(${result.quota.dailyLimit}회)에 도달했습니다. 내일 이어서 수집하세요.`;
+      ingestStatusEl.textContent =
+        `오늘 일일 한도(${result.quota.dailyLimit}회)에 도달했습니다. (이번 실행 상세 조회 ${result.detailFetchedCount}건) 내일 이어서 수집하세요.`;
       ingestStatusEl.className = "text-xs text-amber-700 font-semibold";
       return;
     }
@@ -85,8 +86,9 @@ ingestBtnEl.onclick = async () => {
     }
 
     ingestStatusEl.textContent =
-      `[${result.keywordUsed}] 조회 ${result.fetchedCount}건 중 한국 신규 저장 ${result.newKoreanSavedCount}건 ` +
-      `(중복 제외 ${result.skippedDuplicateCount}건, 해외/비일치 제외 ${result.skippedNonKoreanCount}건)`;
+      `[${result.keywordUsed}] 검색 ${result.fetchedCount}건 · 한국 신규 ${result.newKoreanSavedCount}건 · ` +
+      `상세(/v1/courses/{id}) 조회 ${result.detailFetchedCount}건 ` +
+      `(중복 ${result.skippedDuplicateCount}건, 해외/비일치 ${result.skippedNonKoreanCount}건 제외)`;
     ingestStatusEl.className = "text-xs text-emerald-700 font-semibold";
 
     if (!document.getElementById("adminImportedSection").classList.contains("hidden")) {
@@ -127,7 +129,7 @@ export async function loadImportedDataView() {
   importedCountEl.textContent = `총 ${rows.length}건`;
 
   if (rows.length === 0) {
-    importedListEl.innerHTML = `<p class="text-sm text-slate-400">아직 가져온 한국 골프장 데이터가 없습니다. '골프장 등록' 탭에서 수집 버튼을 눌러보세요.</p>`;
+    importedListEl.innerHTML = `<p class="text-sm text-slate-400">아직 가져온 한국 골프장 데이터가 없습니다. '골프장 수집/등록' 탭에서 수집 버튼을 눌러보세요.</p>`;
     importedDetailCardEl.classList.add("hidden");
     return;
   }
@@ -137,14 +139,20 @@ export async function loadImportedDataView() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className =
-      "w-full text-left p-3 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 flex justify-between items-center transition";
+      "w-full text-left p-3 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 flex justify-between items-center transition gap-2";
 
     const locText = [row.city, row.country].filter(Boolean).join(" · ") || "위치 미기재";
     const fetchedDate = row.fetchedAt ? row.fetchedAt.slice(0, 10) : "-";
+    const detailBadge = row.detailFetched
+      ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">상세완료</span>`
+      : `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">상세대기</span>`;
 
     btn.innerHTML = `
-      <div class="min-w-0 pr-2">
-        <div class="font-bold text-sm text-slate-800 truncate">${row.name || "이름 없음"}</div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-1.5">
+          <span class="font-bold text-sm text-slate-800 truncate">${row.name || "이름 없음"}</span>
+          ${detailBadge}
+        </div>
         <div class="text-xs text-slate-500 truncate">${locText} · 검색어: ${row.keywordUsed || "-"} · 수집일: ${fetchedDate}</div>
       </div>
       <span class="text-xs font-bold text-emerald-700 shrink-0">상세/JSON 보기 →</span>
@@ -158,7 +166,7 @@ function renderImportedDetail(row) {
   importedDetailCardEl.classList.remove("hidden");
   importedDetailTitleEl.textContent = row.name || "이름 없음";
   importedDetailMetaEl.textContent =
-    `External ID: ${row.externalId || "-"} · 위치: ${[row.city, row.country].filter(Boolean).join(", ") || "-"} · 수집: ${row.fetchedAt || "-"}`;
+    `External ID: ${row.externalId || "-"} · 상세조회: ${row.detailFetched ? "완료" : "대기중"} · 위치: ${[row.city, row.country].filter(Boolean).join(", ") || "-"}`;
 
   const pars = Array.isArray(row.pars) ? row.pars : [];
   importedDetailParsEl.innerHTML = pars.length
@@ -170,16 +178,15 @@ function renderImportedDetail(row) {
         .join("")
     : `<span class="text-xs text-slate-400">Par 정보 없음</span>`;
 
-  importedRawJsonEl.textContent = JSON.stringify(row.rawData ?? row, null, 2);
+  importedRawJsonEl.textContent = JSON.stringify(row.detailData ?? row.rawData ?? row, null, 2);
   importedDetailCardEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 document.getElementById("refreshImportedBtn").onclick = loadImportedDataView;
 
 document.getElementById("promoteImportedBtn").onclick = async () => {
-  const rawText = importedRawJsonEl.textContent;
-  if (!rawText) return;
   const currentId = importedDetailMetaEl.textContent.match(/External ID:\s*([^\s·]+)/)?.[1];
+  if (!currentId) return;
   const rows = await loadImportedCourses();
   const target = rows.find((r) => String(r.externalId) === String(currentId));
   if (!target) return;
