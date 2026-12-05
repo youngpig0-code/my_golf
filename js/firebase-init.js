@@ -13,8 +13,7 @@ const firebaseConfig = {
   appId: "1:522303214038:web:63a2954a08914c6c035477"
 };
 
-// GolfCourseAPI 무료 플랜(일 35회 한도) 키를 한 곳에만 입력합니다.
-export const GOLF_COURSE_API_KEY = "YOUR_GOLF_COURSE_API_KEY";
+export const GOLF_COURSE_API_KEY = "O2AOU7FRZ5MMRXWHCXB64IMETU";
 export const DAILY_API_LIMIT = 35;
 
 const app = initializeApp(firebaseConfig);
