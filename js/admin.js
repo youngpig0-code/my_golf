@@ -19,32 +19,45 @@ import {
 
 const CLUB_OPTIONS = ["1W", "3W/5W", "UT", "4I~5I", "6I~7I", "8I~9I", "PW/AW/SW", "PT"];
 const RATING_OPTIONS = ["상", "중", "하"];
-const PENALTY_OPTIONS = [
-  { value: "none", label: "정상", extra: 0 },
-  { value: "ob", label: "OB (+2)", extra: 2 },
-  { value: "hazard", label: "해저드 (+1)", extra: 1 }
+const LIE_OPTIONS = [
+  { value: "fairway", label: "Fairway", extra: 0 },
+  { value: "rough", label: "Rough", extra: 0 },
+  { value: "bunker", label: "Bunker", extra: 0 },
+  { value: "ob", label: "OB", extra: 2 },
+  { value: "hazard", label: "Hazard", extra: 1 }
 ];
 
-function getPenaltyExtra(penaltyVal) {
-  const found = PENALTY_OPTIONS.find((p) => p.value === penaltyVal);
+function getLieExtra(lieVal) {
+  const found = LIE_OPTIONS.find((item) => item.value === lieVal);
   return found ? found.extra : 0;
 }
 
-function getPenaltyBadgeLabel(penaltyVal) {
-  if (penaltyVal === "ob") return "[OB+2]";
-  if (penaltyVal === "hazard") return "[해저드+1]";
-  return "";
+function normalizeLieValue(shot) {
+  if (shot?.lie && LIE_OPTIONS.some((item) => item.value === shot.lie)) {
+    return shot.lie;
+  }
+  if (shot?.penalty === "ob" || shot?.penalty === "hazard") {
+    return shot.penalty;
+  }
+  return "fairway";
+}
+
+function getLieLabel(lieVal) {
+  const found = LIE_OPTIONS.find((item) => item.value === lieVal);
+  return found ? found.label : "Fairway";
 }
 
 function computeShotsTimeline(shots) {
   let strokeCursor = 1;
   return shots.map((shot) => {
+    const lie = normalizeLieValue(shot);
     const startStroke = strokeCursor;
-    const extra = getPenaltyExtra(shot.penalty || "none");
+    const extra = getLieExtra(lie);
     strokeCursor += 1 + extra;
     return {
       ...shot,
-      penalty: shot.penalty || "none",
+      lie,
+      penalty: lie === "ob" || lie === "hazard" ? lie : "none",
       startStroke,
       penaltyStrokes: extra
     };
@@ -354,14 +367,13 @@ function renderRoundDetail(round, isEditMode = false) {
       const rawShots =
         Array.isArray(data.shots) && data.shots.length > 0
           ? data.shots
-          : [{ club: data.club || "-", rating: data.rating || "-", penalty: "none" }];
+          : [{ club: data.club || "-", rating: data.rating || "-", lie: "fairway" }];
       const timeline = computeShotsTimeline(rawShots);
 
       const shotSummary = timeline
         .map((s) => {
           const strokeNum = s.strokeNumber ?? s.startStroke;
-          const penLabel = getPenaltyBadgeLabel(s.penalty);
-          return `${strokeNum}타:${s.club}(${s.rating})${penLabel}`;
+          return `${strokeNum}타:${s.club}/${getLieLabel(s.lie)}(${s.rating})`;
         })
         .join(" · ");
 
@@ -388,7 +400,6 @@ function renderRoundDetail(round, isEditMode = false) {
     return;
   }
 
-  // 수정 모드 렌더링
   editBtn.textContent = "수정 취소";
   editBtn.onclick = () => {
     editingRoundDraft = null;
@@ -441,7 +452,7 @@ function renderRoundDetail(round, isEditMode = false) {
 
     const shotsList = Array.isArray(data.shots) && data.shots.length > 0
       ? data.shots
-      : [{ club: data.club || "1W", rating: data.rating || "중", penalty: "none" }];
+      : [{ club: data.club || "1W", rating: data.rating || "중", lie: "fairway" }];
     const timeline = computeShotsTimeline(shotsList);
 
     timeline.forEach((shot, sIdx) => {
@@ -452,8 +463,8 @@ function renderRoundDetail(round, isEditMode = false) {
         <select data-edit-club="${holeKey}:${sIdx}" class="flex-1 p-1.5 border rounded bg-white text-xs">
           ${CLUB_OPTIONS.map((c) => `<option value="${c}" ${shot.club === c ? "selected" : ""}>${c}</option>`).join("")}
         </select>
-        <select data-edit-penalty="${holeKey}:${sIdx}" class="w-24 p-1.5 border rounded bg-white text-xs font-bold">
-          ${PENALTY_OPTIONS.map((p) => `<option value="${p.value}" ${(shot.penalty || "none") === p.value ? "selected" : ""}>${p.label}</option>`).join("")}
+        <select data-edit-lie="${holeKey}:${sIdx}" class="w-24 p-1.5 border rounded bg-white text-xs font-bold">
+          ${LIE_OPTIONS.map((opt) => `<option value="${opt.value}" ${shot.lie === opt.value ? "selected" : ""}>${opt.label}</option>`).join("")}
         </select>
         <select data-edit-rating="${holeKey}:${sIdx}" class="w-16 p-1.5 border rounded bg-white text-xs font-bold">
           ${RATING_OPTIONS.map((r) => `<option value="${r}" ${shot.rating === r ? "selected" : ""}>${r}</option>`).join("")}
@@ -491,15 +502,17 @@ function renderRoundDetail(round, isEditMode = false) {
 
       const existingShots = Array.isArray(hData.shots) && hData.shots.length > 0
         ? hData.shots
-        : [{ club: hData.club || "1W", rating: hData.rating || "중", penalty: "none" }];
+        : [{ club: hData.club || "1W", rating: hData.rating || "중", lie: "fairway" }];
 
       const rawNextShots = existingShots.map((s, idx) => {
         const cEl = container.querySelector(`[data-edit-club="${holeKey}:${idx}"]`);
-        const pEl = container.querySelector(`[data-edit-penalty="${holeKey}:${idx}"]`);
+        const lEl = container.querySelector(`[data-edit-lie="${holeKey}:${idx}"]`);
         const rEl = container.querySelector(`[data-edit-rating="${holeKey}:${idx}"]`);
+        const lie = lEl ? lEl.value : normalizeLieValue(s);
         return {
           club: cEl ? cEl.value : s.club,
-          penalty: pEl ? pEl.value : (s.penalty || "none"),
+          lie,
+          penalty: lie === "ob" || lie === "hazard" ? lie : "none",
           rating: rEl ? rEl.value : s.rating
         };
       });
@@ -509,6 +522,7 @@ function renderRoundDetail(round, isEditMode = false) {
         strokeNumber: s.startStroke,
         club: s.club,
         rating: s.rating,
+        lie: s.lie,
         penalty: s.penalty,
         penaltyStrokes: s.penaltyStrokes
       }));
