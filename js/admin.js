@@ -19,6 +19,37 @@ import {
 
 const CLUB_OPTIONS = ["1W", "3W/5W", "UT", "4I~5I", "6I~7I", "8I~9I", "PW/AW/SW", "PT"];
 const RATING_OPTIONS = ["상", "중", "하"];
+const PENALTY_OPTIONS = [
+  { value: "none", label: "정상", extra: 0 },
+  { value: "ob", label: "OB (+2)", extra: 2 },
+  { value: "hazard", label: "해저드 (+1)", extra: 1 }
+];
+
+function getPenaltyExtra(penaltyVal) {
+  const found = PENALTY_OPTIONS.find((p) => p.value === penaltyVal);
+  return found ? found.extra : 0;
+}
+
+function getPenaltyBadgeLabel(penaltyVal) {
+  if (penaltyVal === "ob") return "[OB+2]";
+  if (penaltyVal === "hazard") return "[해저드+1]";
+  return "";
+}
+
+function computeShotsTimeline(shots) {
+  let strokeCursor = 1;
+  return shots.map((shot) => {
+    const startStroke = strokeCursor;
+    const extra = getPenaltyExtra(shot.penalty || "none");
+    strokeCursor += 1 + extra;
+    return {
+      ...shot,
+      penalty: shot.penalty || "none",
+      startStroke,
+      penaltyStrokes: extra
+    };
+  });
+}
 
 const roundsListContainer = document.getElementById("roundsListContainer");
 const roundDetailCard = document.getElementById("roundDetailCard");
@@ -320,10 +351,19 @@ function renderRoundDetail(round, isEditMode = false) {
       const data = holesObj[h] || holesObj[String(h)];
       if (!data) continue;
 
-      const shotSummary =
+      const rawShots =
         Array.isArray(data.shots) && data.shots.length > 0
-          ? data.shots.map((s, i) => `${i + 1}타:${s.club}(${s.rating})`).join(" · ")
-          : `${data.club || "-"} (${data.rating || "-"})`;
+          ? data.shots
+          : [{ club: data.club || "-", rating: data.rating || "-", penalty: "none" }];
+      const timeline = computeShotsTimeline(rawShots);
+
+      const shotSummary = timeline
+        .map((s) => {
+          const strokeNum = s.strokeNumber ?? s.startStroke;
+          const penLabel = getPenaltyBadgeLabel(s.penalty);
+          return `${strokeNum}타:${s.club}(${s.rating})${penLabel}`;
+        })
+        .join(" · ");
 
       const teeMetaStr = [
         data.tee ? String(data.tee).toUpperCase() : "",
@@ -401,17 +441,21 @@ function renderRoundDetail(round, isEditMode = false) {
 
     const shotsList = Array.isArray(data.shots) && data.shots.length > 0
       ? data.shots
-      : [{ club: data.club || "1W", rating: data.rating || "중" }];
+      : [{ club: data.club || "1W", rating: data.rating || "중", penalty: "none" }];
+    const timeline = computeShotsTimeline(shotsList);
 
-    shotsList.forEach((shot, sIdx) => {
+    timeline.forEach((shot, sIdx) => {
       const sRow = document.createElement("div");
       sRow.className = "flex items-center gap-1.5";
       sRow.innerHTML = `
-        <span class="text-[11px] font-bold text-slate-400 w-7">${sIdx + 1}타</span>
+        <span class="text-[11px] font-bold text-slate-400 w-7">${shot.startStroke}타</span>
         <select data-edit-club="${holeKey}:${sIdx}" class="flex-1 p-1.5 border rounded bg-white text-xs">
           ${CLUB_OPTIONS.map((c) => `<option value="${c}" ${shot.club === c ? "selected" : ""}>${c}</option>`).join("")}
         </select>
-        <select data-edit-rating="${holeKey}:${sIdx}" class="w-20 p-1.5 border rounded bg-white text-xs font-bold">
+        <select data-edit-penalty="${holeKey}:${sIdx}" class="w-24 p-1.5 border rounded bg-white text-xs font-bold">
+          ${PENALTY_OPTIONS.map((p) => `<option value="${p.value}" ${(shot.penalty || "none") === p.value ? "selected" : ""}>${p.label}</option>`).join("")}
+        </select>
+        <select data-edit-rating="${holeKey}:${sIdx}" class="w-16 p-1.5 border rounded bg-white text-xs font-bold">
           ${RATING_OPTIONS.map((r) => `<option value="${r}" ${shot.rating === r ? "selected" : ""}>${r}</option>`).join("")}
         </select>
       `;
@@ -447,16 +491,27 @@ function renderRoundDetail(round, isEditMode = false) {
 
       const existingShots = Array.isArray(hData.shots) && hData.shots.length > 0
         ? hData.shots
-        : [{ club: hData.club || "1W", rating: hData.rating || "중" }];
+        : [{ club: hData.club || "1W", rating: hData.rating || "중", penalty: "none" }];
 
-      const nextShots = existingShots.map((s, idx) => {
+      const rawNextShots = existingShots.map((s, idx) => {
         const cEl = container.querySelector(`[data-edit-club="${holeKey}:${idx}"]`);
+        const pEl = container.querySelector(`[data-edit-penalty="${holeKey}:${idx}"]`);
         const rEl = container.querySelector(`[data-edit-rating="${holeKey}:${idx}"]`);
         return {
           club: cEl ? cEl.value : s.club,
+          penalty: pEl ? pEl.value : (s.penalty || "none"),
           rating: rEl ? rEl.value : s.rating
         };
       });
+
+      const timeline = computeShotsTimeline(rawNextShots);
+      const nextShots = timeline.map((s) => ({
+        strokeNumber: s.startStroke,
+        club: s.club,
+        rating: s.rating,
+        penalty: s.penalty,
+        penaltyStrokes: s.penaltyStrokes
+      }));
 
       updatedHoles[holeKey] = {
         ...hData,
@@ -464,6 +519,7 @@ function renderRoundDetail(round, isEditMode = false) {
         putt: nextPutt,
         score: nextOn + nextPutt,
         shots: nextShots,
+        penaltyStrokes: nextShots.reduce((sum, s) => sum + s.penaltyStrokes, 0),
         club: nextShots[0]?.club || "",
         rating: nextShots[0]?.rating || ""
       };

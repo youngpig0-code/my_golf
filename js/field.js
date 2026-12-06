@@ -8,6 +8,11 @@ import { db } from "./firebase-init.js";
 
 const CLUB_OPTIONS = ["1W", "3W/5W", "UT", "4I~5I", "6I~7I", "8I~9I", "PW/AW/SW", "PT"];
 const RATING_OPTIONS = ["상", "중", "하"];
+const PENALTY_OPTIONS = [
+  { value: "none", label: "정상", extra: 0 },
+  { value: "ob", label: "OB (+2)", extra: 2 },
+  { value: "hazard", label: "해저드 (+1)", extra: 1 }
+];
 const DEFAULT_TEE_NAMES = ["White", "Red", "Blue"];
 
 let courses = [];
@@ -17,7 +22,7 @@ let currentTeeName = "White";
 let currentHole = 1;
 let roundDocId = null;
 let holesData = {};
-let currentShots = [{ club: "1W", rating: "중" }];
+let currentShots = [{ club: "1W", rating: "중", penalty: "none" }];
 
 const roundDateEl = document.getElementById("roundDate");
 const courseSelectEl = document.getElementById("courseSelect");
@@ -28,6 +33,29 @@ const holeLengthDisplayEl = document.getElementById("holeLengthDisplay");
 const holeHandicapDisplayEl = document.getElementById("holeHandicapDisplay");
 
 roundDateEl.value = new Date().toISOString().split("T")[0];
+
+function getPenaltyExtra(penaltyVal) {
+  const found = PENALTY_OPTIONS.find((p) => p.value === penaltyVal);
+  return found ? found.extra : 0;
+}
+
+// 각 샷의 시작 타수와 벌타 포함 총 소모 타수 계산
+function computeShotsTimeline(shots) {
+  let strokeCursor = 1;
+  return shots.map((shot) => {
+    const startStroke = strokeCursor;
+    const extra = getPenaltyExtra(shot.penalty || "none");
+    const consumed = 1 + extra;
+    strokeCursor += consumed;
+    return {
+      ...shot,
+      penalty: shot.penalty || "none",
+      startStroke,
+      consumed,
+      nextStroke: strokeCursor
+    };
+  });
+}
 
 // 코스 문서에서 male / female 티 배열을 평탄화해 tee_name 목록 추출
 function extractTeesList(course) {
@@ -163,15 +191,30 @@ export async function loadCourses() {
 }
 
 function renderShots() {
-  document.getElementById("shotCountText").textContent = currentShots.length;
+  const timeline = computeShotsTimeline(currentShots);
+  const totalShotStrokes = timeline.reduce((sum, item) => sum + item.consumed, 0);
+  document.getElementById("shotCountText").textContent = totalShotStrokes;
   shotsContainerEl.innerHTML = "";
 
-  currentShots.forEach((shot, idx) => {
+  timeline.forEach((shot, idx) => {
     const row = document.createElement("div");
-    row.className = "flex items-center gap-1.5 bg-slate-50 p-2 rounded-xl border border-slate-200";
+    const isPenalty = shot.penalty !== "none";
+    row.className = `flex items-center gap-1 p-2 rounded-xl border ${
+      shot.penalty === "ob"
+        ? "bg-rose-50/70 border-rose-200"
+        : shot.penalty === "hazard"
+        ? "bg-amber-50/70 border-amber-200"
+        : "bg-slate-50 border-slate-200"
+    }`;
+
+    const strokeBadge = document.createElement("span");
+    strokeBadge.className = `text-xs font-extrabold w-8 text-center shrink-0 ${
+      isPenalty ? "text-rose-700" : "text-slate-500"
+    }`;
+    strokeBadge.textContent = `${shot.startStroke}타`;
 
     const clubSelect = document.createElement("select");
-    clubSelect.className = "flex-1 p-2 border border-slate-300 rounded-lg bg-white text-sm font-medium";
+    clubSelect.className = "flex-1 min-w-0 p-2 border border-slate-300 rounded-lg bg-white text-xs sm:text-sm font-medium";
     clubSelect.innerHTML = CLUB_OPTIONS.map(
       (c) => `<option value="${c}" ${shot.club === c ? "selected" : ""}>${c}</option>`
     ).join("");
@@ -179,8 +222,24 @@ function renderShots() {
       currentShots[idx].club = e.target.value;
     };
 
+    const penaltySelect = document.createElement("select");
+    penaltySelect.className = `w-24 p-2 border rounded-lg text-xs font-bold shrink-0 ${
+      shot.penalty === "ob"
+        ? "bg-rose-100 border-rose-300 text-rose-800"
+        : shot.penalty === "hazard"
+        ? "bg-amber-100 border-amber-300 text-amber-900"
+        : "bg-white border-slate-300 text-slate-700"
+    }`;
+    penaltySelect.innerHTML = PENALTY_OPTIONS.map(
+      (p) => `<option value="${p.value}" ${shot.penalty === p.value ? "selected" : ""}>${p.label}</option>`
+    ).join("");
+    penaltySelect.onchange = (e) => {
+      currentShots[idx].penalty = e.target.value;
+      renderShots();
+    };
+
     const ratingSelect = document.createElement("select");
-    ratingSelect.className = "w-24 p-2 border border-slate-300 rounded-lg bg-white text-sm font-bold";
+    ratingSelect.className = "w-14 p-2 border border-slate-300 rounded-lg bg-white text-xs sm:text-sm font-bold shrink-0";
     ratingSelect.innerHTML = RATING_OPTIONS.map(
       (r) => `<option value="${r}" ${shot.rating === r ? "selected" : ""}>${r}</option>`
     ).join("");
@@ -190,7 +249,7 @@ function renderShots() {
 
     const delBtn = document.createElement("button");
     delBtn.type = "button";
-    delBtn.className = "px-2 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 rounded-lg disabled:opacity-30";
+    delBtn.className = "px-1.5 py-1.5 text-xs font-bold text-rose-600 bg-rose-50 rounded-lg disabled:opacity-30 shrink-0";
     delBtn.textContent = "삭제";
     delBtn.disabled = currentShots.length <= 1;
     delBtn.onclick = () => {
@@ -198,13 +257,9 @@ function renderShots() {
       renderShots();
     };
 
-    row.appendChild(
-      Object.assign(document.createElement("span"), {
-        className: "text-xs font-bold text-slate-400 w-6 text-center",
-        textContent: `${idx + 1}타`
-      })
-    );
+    row.appendChild(strokeBadge);
     row.appendChild(clubSelect);
+    row.appendChild(penaltySelect);
     row.appendChild(ratingSelect);
     row.appendChild(delBtn);
     shotsContainerEl.appendChild(row);
@@ -212,8 +267,12 @@ function renderShots() {
 }
 
 document.getElementById("addShotBtn").onclick = () => {
-  const lastClub = currentShots[currentShots.length - 1]?.club || "6I~7I";
-  currentShots.push({ club: lastClub, rating: "중" });
+  const lastShot = currentShots[currentShots.length - 1];
+  // 직전 샷이 OB였으면 같은 자리에서 다시 치므로 직전 클럽을 그대로 유지
+  const nextClub = lastShot?.penalty === "ob"
+    ? (lastShot.club || "1W")
+    : (lastShot?.club || "6I~7I");
+  currentShots.push({ club: nextClub, rating: "중", penalty: "none" });
   renderShots();
 };
 
@@ -253,12 +312,16 @@ function selectHole(holeNum) {
   if (saved) {
     currentShots =
       Array.isArray(saved.shots) && saved.shots.length > 0
-        ? saved.shots.map((s) => ({ ...s }))
-        : [{ club: saved.club || "1W", rating: saved.rating || "중" }];
+        ? saved.shots.map((s) => ({
+            club: s.club || "1W",
+            rating: s.rating || "중",
+            penalty: s.penalty || "none"
+          }))
+        : [{ club: saved.club || "1W", rating: saved.rating || "중", penalty: "none" }];
     document.getElementById("onSelect").value = saved.on;
     document.getElementById("puttSelect").value = saved.putt;
   } else {
-    currentShots = [{ club: par === 3 ? "6I~7I" : "1W", rating: "중" }];
+    currentShots = [{ club: par === 3 ? "6I~7I" : "1W", rating: "중", penalty: "none" }];
     document.getElementById("onSelect").value = Math.max(1, par - 2);
     document.getElementById("puttSelect").value = 2;
   }
@@ -302,7 +365,16 @@ document.getElementById("saveHoleBtn").onclick = async () => {
   const on = Number(document.getElementById("onSelect").value);
   const putt = Number(document.getElementById("puttSelect").value);
   const score = on + putt;
-  const shots = currentShots.map((s) => ({ club: s.club, rating: s.rating }));
+
+  const timeline = computeShotsTimeline(currentShots);
+  const shots = timeline.map((s) => ({
+    strokeNumber: s.startStroke,
+    club: s.club,
+    rating: s.rating,
+    penalty: s.penalty,
+    penaltyStrokes: getPenaltyExtra(s.penalty)
+  }));
+  const penaltyStrokesTotal = shots.reduce((sum, s) => sum + s.penaltyStrokes, 0);
   const { lengthText, handicapText } = getHoleTeeMeta(currentHole);
 
   holesData[currentHole] = {
@@ -311,6 +383,7 @@ document.getElementById("saveHoleBtn").onclick = async () => {
     length: lengthText,
     handicap: handicapText,
     shots,
+    penaltyStrokes: penaltyStrokesTotal,
     club: shots[0]?.club || "",
     rating: shots[0]?.rating || "",
     on,
